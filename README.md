@@ -4,6 +4,8 @@ A gentle side-scrolling flying game for young kids. Pick a flying friend, pick a
 
 Plain HTML, CSS and ES modules. No build step, no dependencies to install.
 
+**Play it:** https://flyingfriends.mellowpilot.com (Cloudflare Pages project `flying-friends`).
+
 ## Running it
 
 ES modules don't load from `file://`, so serve the folder over HTTP:
