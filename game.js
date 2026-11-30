@@ -5,12 +5,56 @@ import { gameState } from './state.js';
 import { loadState, saveState } from './storage.js';
 import { playSound, stopAudio } from './audio.js';
 import { initUI } from './ui.js';
+import { loadSprites, drawCreatureSprite, frameForPhase, pixelRatio } from './sprites.js';
+import { SPRITE_MANIFEST } from './assets/sprites/manifest.js';
 
         function safeClick(fn) {
             try { fn(); } catch(e) { console.error(e); }
         }
 
-        function drawCreature(ctx, tier, x, y, size, wingAngle, facing = 1) {
+        // Wing beats elapsed, for previews that animate on the wall clock.
+        function clockBeats(rate = 1) {
+            return (performance.now() / 1000) * 4.3 * rate;
+        }
+
+        // Size a canvas's backing store for the screen's pixel density while
+        // keeping drawing coordinates in CSS pixels (logicalW x logicalH).
+        function prepCanvas(canvas, logicalW, logicalH) {
+            const dpr = pixelRatio();
+            const w = Math.round(logicalW * dpr), h = Math.round(logicalH * dpr);
+            if (canvas.width !== w || canvas.height !== h) {
+                canvas.width = w;
+                canvas.height = h;
+            }
+            const c = canvas.getContext('2d');
+            c.setTransform(dpr, 0, 0, dpr, 0, 0);
+            return c;
+        }
+
+        // Draws a creature: its Blender sprite when loaded, otherwise the
+        // original vector art for its tier. `beats` drives the sprite's flap
+        // frame; `wingAngle` drives the vector fallback.
+        function drawCreature(ctx, creature, x, y, size, wingAngle, facing = 1, beats = 0) {
+            const frame = frameForPhase(creature.id, beats);
+            if (drawCreatureSprite(ctx, creature.id, x, y, size, frame, facing)) return;
+            drawVectorCreature(ctx, creature.tier, x, y, size, wingAngle, facing);
+        }
+
+        // Fits a creature inside a w x h preview box (shop, menu, splash).
+        // Sprites are scaled per creature so the full wing stroke stays inside.
+        function drawCreatureInBox(ctx, creature, w, h, beats, vectorSize, vectorY) {
+            const meta = SPRITE_MANIFEST.creatures[creature.id];
+            if (meta) {
+                const k = Math.min(w / meta.w, h / meta.h) * 0.98;
+                const size = 52 * k;
+                const x = w / 2 + (meta.ax - meta.w / 2) * k;
+                const y = h / 2 + (meta.ay - meta.h / 2) * k;
+                if (drawCreatureSprite(ctx, creature.id, x, y, size, frameForPhase(creature.id, beats))) return;
+            }
+            drawVectorCreature(ctx, creature.tier, w / 2, vectorY, vectorSize, Math.sin(beats * Math.PI * 2) * 0.4);
+        }
+
+        function drawVectorCreature(ctx, tier, x, y, size, wingAngle, facing = 1) {
             ctx.save();
             ctx.translate(x, y);
             if (facing < 0) ctx.scale(-1, 1);
@@ -90,6 +134,7 @@ import { initUI } from './ui.js';
         let animationFrameId = 0;
         let resizeHandler = null;
         let flightSession = 0;
+        let viewW = 0, viewH = 0; // flight canvas size in CSS pixels
 
         function showScreen(screenId) {
             const screens = ['splash', 'main-menu', 'creature-select', 'world-select', 'achievements', 'flight', 'pause', 'results', 'daily-rewards', 'settings', 'parent-zone', 'checkout'];
@@ -120,12 +165,7 @@ import { initUI } from './ui.js';
             document.getElementById('menu-creature-desc').innerText = `"${current.desc}"`;
             document.getElementById('menu-creature-count').innerText = `${CREATURES.filter(c => c.unlocked).length}/${CREATURES.length}`;
             
-            const mCanvas = document.getElementById('menu-creature-canvas');
-            if (mCanvas) {
-                const mCtx = mCanvas.getContext('2d');
-                mCtx.clearRect(0, 0, 80, 80);
-                drawCreature(mCtx, current.tier, 40, 45, 45, Math.sin(Date.now() * 0.01) * 0.4);
-            }
+            // The creature itself is drawn every frame by runPreviews().
         }
 
         function renderCreatureShop() {
@@ -160,14 +200,7 @@ import { initUI } from './ui.js';
                 `;
                 container.appendChild(card);
                 
-                setTimeout(() => {
-                    const thumbCanvas = document.getElementById(`shop-canvas-${c.id}`);
-                    if (thumbCanvas) {
-                        const tCtx = thumbCanvas.getContext('2d');
-                        tCtx.clearRect(0, 0, 60, 60);
-                        drawCreature(tCtx, c.tier, 30, 32, 35, 0.2);
-                    }
-                }, 50);
+                // Thumbnails animate in runPreviews() with a gentle idle flap.
             });
         }
 
@@ -324,12 +357,12 @@ import { initUI } from './ui.js';
 
             player = {
                 x: 100,
-                y: canvas.height / 2,
+                y: viewH / 2,
                 w: 54,
                 h: 54,
                 vy: 0,
-                targetY: canvas.height / 2,
-                tier: creature.tier,
+                targetY: viewH / 2,
+                creature,
                 trail: []
             };
 
@@ -346,7 +379,7 @@ import { initUI } from './ui.js';
             for (let i = 0; i < sparklesTotal; i++) {
                 sparkles.push({
                     x: 300 + i * 95 + Math.random() * 40,
-                    y: 80 + Math.random() * (canvas.height - 220),
+                    y: 80 + Math.random() * (viewH - 220),
                     collected: false
                 });
             }
@@ -354,7 +387,7 @@ import { initUI } from './ui.js';
             for (let i = 0; i < 14; i++) {
                 obstacles.push({
                     x: 500 + i * 250 + Math.random() * 50,
-                    y: Math.random() > 0.5 ? 20 : canvas.height - 140,
+                    y: Math.random() > 0.5 ? 20 : viewH - 140,
                     w: 50,
                     h: 100
                 });
@@ -363,7 +396,7 @@ import { initUI } from './ui.js';
             for (let i = 0; i < friendsTotal; i++) {
                 npcs.push({
                     x: 800 + i * 1000,
-                    y: canvas.height - 190,
+                    y: viewH - 190,
                     icon: ['🪶', '🦋', '🐣'][i],
                     helped: false
                 });
@@ -388,8 +421,9 @@ import { initUI } from './ui.js';
 
         function resizeCanvas() {
             if (!canvas) return;
-            canvas.width = canvas.parentElement.clientWidth;
-            canvas.height = canvas.parentElement.clientHeight;
+            viewW = canvas.parentElement.clientWidth;
+            viewH = canvas.parentElement.clientHeight;
+            ctx = prepCanvas(canvas, viewW, viewH);
         }
 
         function flightLoop(session = flightSession) {
@@ -419,7 +453,7 @@ import { initUI } from './ui.js';
             } else {
                 player.targetY += Math.sin(animTick * 0.5) * 1.8;
             }
-            player.targetY = Math.max(60, Math.min(canvas.height - 120, player.targetY));
+            player.targetY = Math.max(60, Math.min(viewH - 120, player.targetY));
             player.y += (player.targetY - player.y) * 0.12;
 
             if (Math.random() < 0.5) {
@@ -463,7 +497,7 @@ import { initUI } from './ui.js';
             const world = WORLDS.find(w => w.id === gameState.currentWorldId) || WORLDS[0];
 
             ctx.fillStyle = world.color;
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillRect(0, 0, viewW, viewH);
 
             ctx.fillStyle = 'rgba(255,255,255,0.25)';
             for (let i = 0; i < 6; i++) {
@@ -515,14 +549,15 @@ import { initUI } from './ui.js';
             });
 
             const wingAnim = Math.sin(animTick * 3) * 0.6;
-            drawCreature(ctx, player.tier, player.x, player.y, 52, wingAnim, 1);
+            // same cadence as the vector wings: one beat per 2π of animTick * 3
+            drawCreature(ctx, player.creature, player.x, player.y, 52, wingAnim, 1, (animTick * 3) / (Math.PI * 2));
 
             ctx.fillStyle = world.groundColor;
             ctx.beginPath();
-            ctx.moveTo(0, canvas.height - 40);
-            ctx.lineTo(canvas.width, canvas.height - 40);
-            ctx.lineTo(canvas.width, canvas.height);
-            ctx.lineTo(0, canvas.height);
+            ctx.moveTo(0, viewH - 40);
+            ctx.lineTo(viewW, viewH - 40);
+            ctx.lineTo(viewW, viewH);
+            ctx.lineTo(0, viewH);
             ctx.fill();
         }
 
@@ -614,15 +649,28 @@ import { initUI } from './ui.js';
             updateCoinDisplays();
             initUI();
 
-            const sCanvas = document.getElementById('splash-creature-canvas');
-            if (sCanvas) {
-                const sCtx = sCanvas.getContext('2d');
-                setInterval(() => {
-                    sCtx.clearRect(0, 0, 120, 120);
-                    drawCreature(sCtx, 'free', 60, 65, 55, Math.sin(Date.now() * 0.008) * 0.5);
-                }, 30);
-            }
+            loadSprites();
+            requestAnimationFrame(runPreviews);
         };
+
+        // One animation loop for every small creature preview that is on
+        // screen: splash, main menu and shop thumbnails. Hidden canvases are
+        // skipped, so this costs nothing during flight.
+        function runPreviews() {
+            const previews = [
+                ['splash-creature-canvas', CREATURES[0], 120, 120, 55, 65, 1],
+                ['menu-creature-canvas', CREATURES.find(c => c.id === gameState.currentCreatureId) || CREATURES[0], 80, 80, 45, 45, 1],
+                ...CREATURES.map(c => [`shop-canvas-${c.id}`, c, 60, 60, 35, 32, 0.45]),
+            ];
+            previews.forEach(([elId, creature, w, h, vSize, vY, rate]) => {
+                const el = document.getElementById(elId);
+                if (!el || el.offsetParent === null) return;
+                const c = prepCanvas(el, w, h);
+                c.clearRect(0, 0, w, h);
+                drawCreatureInBox(c, creature, w, h, clockBeats(rate), vSize, vY);
+            });
+            requestAnimationFrame(runPreviews);
+        }
 
         window.safeClick = safeClick;
         window.showScreen = showScreen;
