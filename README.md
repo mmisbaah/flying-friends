@@ -4,7 +4,7 @@ A gentle side-scrolling flying game for young kids. Pick a flying friend, pick a
 
 Plain HTML, CSS and ES modules. No build step, no dependencies to install.
 
-**Play it:** https://flyingfriends.mellowpilot.com (Cloudflare Pages project `flying-friends`).
+**Play it:** https://flyingfriends.mellowpilot.com (Cloudflare Worker `flying-friends`).
 
 ## Running it
 
@@ -96,3 +96,15 @@ python3 scripts/render_worlds.py --part obstacles
 - 11 collectibles, a bonus star, three stranded friends with two waving frames each, and the marshmallow cloud in `props@2x.webp`
 
 `manifest.js` files describe every rectangle, anchor and size, and hitboxes are derived from them. World art totals about 242 KB and creature art about 288 KB at @2x. Every image loads lazily; until it arrives, or if it fails, the game draws simple vector shapes so it stays playable.
+
+## Deploying
+
+The live site is a Cloudflare Worker that carries every game file inside itself, served on the custom domain `flyingfriends.mellowpilot.com`. To publish an update, copy the game files (everything except `scripts/`, `docs/` and the README) into a folder and upload it:
+
+```bash
+mkdir -p /tmp/ff-site
+git archive HEAD index.html styles.css *.js assets | tar -x -C /tmp/ff-site
+CLOUDFLARE_ACCOUNT_ID=<account id> python3 scripts/deploy_worker.py /tmp/ff-site flying-friends
+```
+
+The script reads the API token from an `Authorization: Bearer` header; outside a proxied environment, edit it to send your own token. HTML is served with `no-cache` so players get updates straight away, and every response carries `no-transform`, so Cloudflare injects nothing into the page (the zone's Web Analytics beacon included).
