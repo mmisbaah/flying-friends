@@ -5,8 +5,8 @@ import { SPRITE_MANIFEST } from './assets/sprites/manifest.js';
 
 // Size a canvas for the screen's pixel density while keeping drawing
 // coordinates in CSS pixels.
-export function prepCanvas(canvas, logicalW, logicalH) {
-    const dpr = pixelRatio();
+export function prepCanvas(canvas, logicalW, logicalH, maxDpr = 3) {
+    const dpr = Math.min(pixelRatio(), maxDpr);
     const w = Math.round(logicalW * dpr), h = Math.round(logicalH * dpr);
     if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;

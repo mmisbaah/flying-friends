@@ -73,7 +73,8 @@ function resize() {
     const parent = S.canvas.parentElement;
     S.viewW = parent.clientWidth;
     S.viewH = parent.clientHeight;
-    S.ctx = prepCanvas(S.canvas, S.viewW, S.viewH);
+    // 2x is visually indistinguishable on 3x phones and draws ~44% fewer pixels
+    S.ctx = prepCanvas(S.canvas, S.viewW, S.viewH, 2);
 }
 
 const playTop = () => HUD_TOP;
