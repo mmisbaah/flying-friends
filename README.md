@@ -73,6 +73,7 @@ Starry Sky, Crystal Caves, Deep Galaxy and Aurora are night worlds. Each hides s
 | `ui.js`, `audio.js` | Toasts, badges, grown-up gate, hold-to-confirm; synthesized sound |
 | `scripts/render_creatures.py` | Blender script for the creature sprites |
 | `scripts/render_worlds.py` | Blender script for backgrounds, obstacles, collectibles and friends |
+| `scripts/render_icon.py` | Blender script for the favicon and home-screen icons (`favicon.ico`, `icons/`) |
 | `assets/sprites/`, `assets/world/` | Rendered art plus generated `manifest.js` files |
 
 ## Blender art pipeline
@@ -103,7 +104,7 @@ The live site is a Cloudflare Worker that carries every game file inside itself,
 
 ```bash
 mkdir -p /tmp/ff-site
-git archive HEAD index.html styles.css *.js assets | tar -x -C /tmp/ff-site
+git archive HEAD index.html styles.css *.js assets icons favicon.ico site.webmanifest | tar -x -C /tmp/ff-site
 CLOUDFLARE_ACCOUNT_ID=<account id> python3 scripts/deploy_worker.py /tmp/ff-site flying-friends
 ```
 

@@ -17,9 +17,10 @@ API = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/workers/scripts/
 TYPES = {
     ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8", ".webp": "image/webp", ".png": "image/png",
-    ".json": "application/json", ".svg": "image/svg+xml",
+    ".json": "application/json", ".svg": "image/svg+xml", ".ico": "image/x-icon",
+    ".webmanifest": "application/manifest+json",
 }
-TEXT = {".html", ".js", ".css", ".json", ".svg"}
+TEXT = {".html", ".js", ".css", ".json", ".svg", ".webmanifest"}
 
 files = []
 for root, _, names in os.walk(SITE):
